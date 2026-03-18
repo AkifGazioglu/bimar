@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BIM-AR — 3D Görüntüleyici</title>
+<link rel="stylesheet" href="../css/design-system.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  body { overflow: hidden; }
+
+  /* ── CANVAS ── */
+  #canvas-wrap { position: fixed; inset: 0; z-index: 0; }
+  canvas { display: block; width: 100% !important; height: 100% !important; }
+
+  /* ── HEADER ── */
+  #hdr {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px;
+    background: linear-gradient(180deg, rgba(8,12,16,0.96) 0%, transparent 100%);
+    border-bottom: 1px solid var(--border);
+  }
+  #hdr .bimar-logo-text { font-size: 16px; }
+  .hdr-sep { width: 1px; height: 20px; background: var(--border); }
+  .hdr-building {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11px; color: var(--text2); flex: 1;
+  }
+  .hdr-controls { display: flex; gap: 6px; align-items: center; }
+
+  /* ── LEFT: LAYERS ── */
+  #panel-left {
+    position: fixed; left: 12px; top: 56px; bottom: 60px;
+    width: 210px; z-index: 100;
+    display: flex; flex-direction: column; gap: 8px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  #panel-left::-webkit-scrollbar { display: none; }
+
+  /* ── RIGHT: INFO ── */
+  #panel-right {
+    position: fixed; right: 12px; top: 56px; bottom: 60px;
+    width: 230px; z-index: 100;
+    display: flex; flex-direction: column; gap: 8px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  #panel-right::-webkit-scrollbar { display: none; }
+
+  /* ── BOTTOM BAR ── */
+  #bottom-bar {
+    position: fixed; bottom: 12px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    display: flex; gap: 4px; align-items: center;
+    background: rgba(13,17,23,0.92);
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    padding: 6px 8px;
+    backdrop-filter: blur(14px);
+  }
+
+  /* ── FLOOR SELECTOR ── */
+  #floor-sel {
+    position: fixed; left: 232px; bottom: 72px;
+    z-index: 100;
+    display: flex; flex-direction: column; gap: 3px;
+    animation: slideLeft 0.4s ease both;
+  }
+  .floor-btn {
+    width: 38px; height: 30px;
+    background: rgba(13,17,23,0.85);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    color: var(--text2); font-size: 10px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: all 0.18s;
+    font-family: var(--font-mono);
+  }
+  .floor-btn:hover { border-color: var(--border2); color: var(--text); }
+  .floor-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+
+  /* ── MINI-MAP ── */
+  #minimap {
+    position: fixed; right: 252px; bottom: 72px;
+    z-index: 100;
+    width: 90px; height: 90px;
+    background: rgba(13,17,23,0.88);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    overflow: hidden;
+  }
+  #minimap canvas { width: 100% !important; height: 100% !important; }
+
+  /* ── COORDS ── */
+  #coords {
+    position: fixed; bottom: 62px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 9px; color: var(--text3);
+    z-index: 100; letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+
+  /* ── TOOLTIP ── */
+  #tooltip {
+    position: fixed; z-index: 800;
+    display: none; pointer-events: none;
+  }
+  #tooltip-inner {
+    background: rgba(13,17,23,0.96);
+    border: 1px solid var(--border2);
+    border-radius: var(--r-md);
+    padding: 8px 12px;
+    font-size: 11px; color: var(--text);
+    backdrop-filter: blur(10px);
+  }
+  #tooltip-inner .t-label { margin-bottom: 2px; }
+
+  /* ── SEARCH ── */
+  #search-wrap {
+    position: relative;
+  }
+  #search-results {
+    position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: var(--r-md);
+    overflow: hidden; display: none; z-index: 200;
+  }
+  #search-results.open { display: block; }
+  .sr-item {
+    padding: 8px 12px;
+    font-size: 11px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    transition: background 0.15s;
+    border-bottom: 1px solid var(--border);
+  }
+  .sr-item:last-child { border-bottom: none; }
+  .sr-item:hover { background: var(--surface2); }
+  .sr-icon { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ── NOTIFICATION ── */
+  #notif {
+    position: fixed; top: 60px; right: 12px;
+    z-index: 600; pointer-events: none;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .notif-item {
+    background: rgba(13,17,23,0.95);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    padding: 10px 14px;
+    font-size: 11px; color: var(--text);
+    max-width: 220px;
+    animation: slideRight 0.3s ease both;
+    backdrop-filter: blur(10px);
+  }
+  .notif-item.success { border-color: rgba(61,255,192,0.3); }
+  .notif-item.warn    { border-color: rgba(255,217,61,0.3);  }
+
+  /* ── IOT PULSES (animated dots on model) ── */
+  .iot-pulse-wrap {
+    position: fixed; z-index: 50; pointer-events: none;
+  }
+  @keyframes ioPulse {
+    0%  { transform: scale(0.8); opacity: 1; }
+    100%{ transform: scale(2.4); opacity: 0; }
+  }
+
+  /* ── MOBILE LAYER DRAWER ── */
+  #layer-drawer {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    z-index: 200;
+    background: var(--surface);
+    border-top: 1px solid var(--border2);
+    border-radius: 16px 16px 0 0;
+    padding: 16px;
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.34,1.1,0.64,1);
+    display: none;
+  }
+  #layer-drawer.open { transform: translateY(0); }
+  @media (max-width: 768px) {
+    #panel-left, #panel-right, #floor-sel, #minimap { display: none !important; }
+    #layer-drawer { display: block; }
+    #hdr .hide-mobile { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="grid-bg" style="opacity:0.5"></div>
+<div class="scanline" id="scanline"></div>
+<div id="tooltip"><div id="tooltip-inner"></div></div>
+<div id="notif"></div>
+
+<!-- CANVAS -->
+<div id="canvas-wrap"></div>
+
+<!-- HEADER -->
+<div id="hdr">
+  <a href="landing.html">
+    <div class="bimar-logo">
+      <div class="bimar-logo-icon">⬡</div>
+      <div class="bimar-logo-text">BIM<span>AR</span></div>
+    </div>
+  </a>
+  <div class="hdr-sep hide-mobile"></div>
+  <div class="hdr-building hide-mobile">
+    <div class="status-dot live"></div>
+    <span id="building-name">Apartman A Blok</span>
+    <span class="t-dim">—</span>
+    <span id="building-addr" class="t-dim">Kadıköy, İstanbul</span>
+  </div>
+  <div style="flex:1"></div>
+  <div class="hdr-controls">
+    <button class="btn btn-sm active" id="btn-wire"    onclick="toggleWire()"    title="Kafes görünüm">Kafes</button>
+    <button class="btn btn-sm"        id="btn-explode" onclick="toggleExplode()" title="Katları ayrıştır">Patlat</button>
+    <button class="btn btn-sm"        id="btn-section" onclick="toggleSection()" title="Kesit al">Kesit</button>
+    <div class="hdr-sep"></div>
+    <button class="btn btn-sm" onclick="openModules()" title="Modüller">⊞ Modüller</button>
+    <a href="admin.html"><button class="btn btn-sm">Admin</button></a>
+    <a href="landing.html"><button class="btn btn-sm btn-ghost">← Çıkış</button></a>
+  </div>
+</div>
+
+<!-- LEFT PANEL -->
+<div id="panel-left" class="anim-slideLeft">
+
+  <!-- Layers -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">// Katmanlar</span>
+      <button class="btn btn-sm btn-ghost" onclick="toggleAllLayers()" id="all-layers-btn">Hepsini Kapat</button>
+    </div>
+    <div class="panel-body" style="display:flex;flex-direction:column;gap:3px">
+      <div class="layer-item on" id="li-structural" onclick="toggleLayer('structural')">
+        <div class="layer-dot" style="background:var(--layer-structural);color:var(--layer-structural)"></div>
+        <span class="layer-name">Yapısal sistem</span>
+        <button class="toggle on" id="tg-structural"></button>
+      </div>
+      <div class="layer-item on" id="li-electric" onclick="toggleLayer('electric')">
+        <div class="layer-dot" style="background:var(--layer-electric);color:var(--layer-electric)"></div>
+        <span class="layer-name">Elektrik hattı</span>
+        <button class="toggle on" id="tg-electric"></button>
+      </div>
+      <div class="layer-item on" id="li-water" onclick="toggleLayer('water')">
+        <div class="layer-dot" style="background:var(--layer-water);color:var(--layer-water)"></div>
+        <span class="layer-name">Su tesisatı</span>
+        <button class="toggle on" id="tg-water"></button>
+      </div>
+      <div class="layer-item on" id="li-hvac" onclick="toggleLayer('hvac')">
+        <div class="layer-dot" style="background:var(--layer-hvac);color:var(--layer-hvac)"></div>
+        <span class="layer-name">Havalandırma</span>
+        <button class="toggle on" id="tg-hvac"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wall opacity -->
+  <div class="panel">
+    <div class="panel-body" style="display:flex;flex-direction:column;gap:10px">
+      <div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+          <span class="t-label">Duvar opaklığı</span>
+          <span style="font-size:10px;color:var(--accent)" id="opacity-val">60%</span>
+        </div>
+        <input type="range" class="slider" min="0" max="100" value="60" oninput="setOpacity(this.value)">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+          <span class="t-label">Kesit yüksekliği</span>
+          <span style="font-size:10px;color:var(--blue)" id="section-val">100%</span>
+        </div>
+        <input type="range" class="slider" min="0" max="100" value="100" id="section-slider" oninput="setSectionHeight(this.value)">
+      </div>
+    </div>
+  </div>
+
+  <!-- Search -->
+  <div class="panel">
+    <div class="panel-body">
+      <div id="search-wrap">
+        <label class="input-label">Nesne Ara</label>
+        <input class="input" id="search-input" placeholder="kolon, boru, kablo..."
+               oninput="doSearch(this.value)" onfocus="doSearch(this.value)">
+        <div id="search-results"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Module slots (expandable) -->
+  <div class="panel" id="module-slots-panel">
+    <div class="panel-header">
+      <span class="panel-title">// Aktif Modüller</span>
+    </div>
+    <div class="panel-body" id="active-modules-list" style="display:flex;flex-direction:column;gap:6px">
+      <div style="font-size:11px;color:var(--text3);text-align:center;padding:8px 0" id="no-modules-msg">
+        Modül eklenmedi.<br>
+        <span style="cursor:pointer;color:var(--text2)" onclick="openModules()">+ Modül Ekle</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RIGHT PANEL -->
+<div id="panel-right" class="anim-slideRight">
+
+  <!-- Object Detail -->
+  <div class="panel" id="detail-panel">
+    <div class="panel-header">
+      <span class="panel-title">// Nesne Bilgisi</span>
+      <button class="btn btn-sm btn-ghost" id="detail-close" onclick="clearDetail()" style="display:none">✕</button>
+    </div>
+    <div class="panel-body">
+      <div id="detail-empty" style="text-align:center;padding:16px 0;color:var(--text3);font-size:11px;line-height:2">
+        <div style="font-size:28px;opacity:0.25;margin-bottom:8px">◉</div>
+        Sahnede bir nesneye<br>tıklayın
+      </div>
+      <div id="detail-content" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- Live IoT -->
+  <div class="panel" id="iot-panel">
+    <div class="panel-header">
+      <span class="panel-title">// Canlı Sensörler</span>
+      <div class="status-dot live"></div>
+    </div>
+    <div class="panel-body" style="display:flex;flex-direction:column;gap:8px">
+      <div id="iot-list"></div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="panel">
+    <div class="panel-header"><span class="panel-title">// Model İstatistikleri</span></div>
+    <div class="panel-body" style="display:flex;flex-direction:column;gap:6px">
+      <div class="detail-row"><span class="detail-key">Toplam nesne</span><span class="detail-val" id="stat-objects">—</span></div>
+      <div class="detail-row"><span class="detail-key">Üçgen sayısı</span><span class="detail-val" id="stat-tris">—</span></div>
+      <div class="detail-row"><span class="detail-key">Yükleme süresi</span><span class="detail-val" id="stat-load">—</span></div>
+      <div class="detail-row"><span class="detail-key">FPS</span><span class="detail-val ok" id="stat-fps">—</span></div>
+      <div class="detail-row"><span class="detail-key">Kat</span><span class="detail-val" id="stat-floor">K1</span></div>
+      <div class="detail-row" style="border-bottom:none"><span class="detail-key">Versiyon</span><span class="detail-val">v1.0.0</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- FLOOR SELECTOR -->
+<div id="floor-sel">
+  <div class="floor-btn" onclick="setFloor(3)">K3</div>
+  <div class="floor-btn" onclick="setFloor(2)">K2</div>
+  <div class="floor-btn active" onclick="setFloor(1)">K1</div>
+  <div class="floor-btn" onclick="setFloor(0)">ZM</div>
+</div>
+
+<!-- MINIMAP -->
+<div id="minimap"></div>
+
+<!-- BOTTOM BAR -->
+<div id="bottom-bar">
+  <button class="btn btn-sm active" id="vb-3d"      onclick="setView('3d')">3D Model</button>
+  <button class="btn btn-sm"        id="vb-section"  onclick="setView('section')">Kesit</button>
+  <div class="divider-v" style="height:18px"></div>
+  <button class="btn btn-sm" id="vb-top"   onclick="setView('top')">Üst Plan</button>
+  <button class="btn btn-sm" id="vb-front" onclick="setView('front')">Cephe</button>
+  <div class="divider-v" style="height:18px"></div>
+  <button class="btn btn-sm" onclick="resetCamera()">⟳ Sıfırla</button>
+</div>
+
+<!-- COORDS -->
+<div id="coords">X: — | Y: — | Z: —</div>
+
+<!-- MODULE OVERLAY -->
+<div class="modal-overlay" id="module-overlay">
+  <div class="modal-box" style="max-width:520px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <div>
+        <div style="font-family:var(--font-display);font-size:18px;font-weight:700">Modül Yöneticisi</div>
+        <div style="font-size:11px;color:var(--text2)">Görüntüleyiciye özellik ekle</div>
+      </div>
+      <button class="btn btn-sm" onclick="closeModules()">✕ Kapat</button>
+    </div>
+    <div id="module-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
+  </div>
+</div>
+
+<!-- MOBILE LAYER DRAWER -->
+<div id="layer-drawer">
+  <div style="text-align:center;padding:4px 0 12px">
+    <div style="width:36px;height:3px;background:var(--border2);border-radius:2px;margin:0 auto"></div>
+  </div>
+  <div class="t-label" style="margin-bottom:10px">Katmanlar</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="mobile-layers"></div>
+</div>
+
+<script src="../js/viewer-core.js"></script>
+<script src="../js/modules.js"></script>
+</body>
+</html>

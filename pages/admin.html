@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BIM-AR — Admin Paneli</title>
+<link rel="stylesheet" href="../css/design-system.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  body { display: flex; flex-direction: column; min-height: 100vh; overflow-x: hidden; }
+
+  /* ── SIDEBAR ── */
+  #sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0;
+    width: 220px; z-index: 100;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 0;
+  }
+  .sidebar-logo {
+    padding: 18px 20px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-nav { flex: 1; padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-radius: 8px;
+    font-size: 12px; color: var(--text2); cursor: pointer;
+    transition: all 0.18s; border: 1px solid transparent;
+  }
+  .nav-item:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+  .nav-item.active { background: var(--accent-bg); color: var(--accent); border-color: var(--border2); }
+  .nav-icon { font-size: 15px; width: 20px; text-align: center; flex-shrink: 0; }
+  .nav-section-label {
+    font-size: 9px; letter-spacing: 0.14em; color: var(--text3);
+    text-transform: uppercase; padding: 10px 12px 4px;
+  }
+  .sidebar-footer {
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    font-size: 10px; color: var(--text3);
+  }
+
+  /* ── MAIN ── */
+  #main {
+    margin-left: 220px;
+    padding: 20px;
+    flex: 1;
+  }
+
+  /* ── PAGE HEADER ── */
+  .page-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .page-title {
+    font-family: var(--font-display);
+    font-size: 22px; font-weight: 800; letter-spacing: -0.5px;
+  }
+  .page-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+  /* ── STAT CARDS ── */
+  .stat-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px;
+    transition: border-color 0.2s;
+  }
+  .stat-card:hover { border-color: var(--border2); }
+  .stat-num { font-family: var(--font-display); font-size: 28px; font-weight: 800; }
+  .stat-lbl { font-size: 10px; color: var(--text2); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .stat-delta { font-size: 10px; margin-top: 6px; }
+  .delta-up   { color: var(--accent); }
+  .delta-down { color: var(--orange); }
+
+  /* ── GRID LAYOUT ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+
+  /* ── TABLE ── */
+  .data-table { width: 100%; border-collapse: collapse; }
+  .data-table th {
+    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--text3); text-align: left;
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+  }
+  .data-table td {
+    font-size: 11px; padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+  /* ── BUILDING CARD ── */
+  .building-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px;
+    cursor: pointer; transition: all 0.2s;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .building-card:hover { border-color: var(--border2); transform: translateY(-1px); }
+  .bc-header { display: flex; align-items: center; gap: 10px; }
+  .bc-thumb {
+    width: 38px; height: 38px; border-radius: 8px;
+    background: var(--accent-bg); border: 1px solid var(--border2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .bc-name { font-size: 13px; font-weight: 600; color: var(--text); }
+  .bc-meta { font-size: 10px; color: var(--text2); }
+  .bc-stats { display: flex; gap: 10px; font-size: 10px; color: var(--text2); }
+  .bc-stat span { color: var(--text); font-weight: 500; }
+
+  /* ── QR SECTION ── */
+  #qr-preview { background: white; padding: 12px; border-radius: 10px; display: inline-block; }
+  .qr-config { display: flex; flex-direction: column; gap: 10px; }
+
+  /* ── TABS ── */
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+  .tab {
+    padding: 7px 16px;
+    border-radius: 8px; border: 1px solid transparent;
+    font-size: 11px; color: var(--text2); cursor: pointer;
+    transition: all 0.18s;
+    background: none;
+  }
+  .tab:hover { color: var(--text); border-color: var(--border); }
+  .tab.active { color: var(--accent); border-color: var(--border2); background: var(--accent-bg); }
+
+  /* ── ROLE BADGE ── */
+  .role-admin { color: var(--orange); }
+  .role-eng   { color: var(--blue);   }
+  .role-user  { color: var(--text2);  }
+
+  /* ── ACTIVITY LOG ── */
+  .log-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 11px;
+  }
+  .log-item:last-child { border-bottom: none; }
+  .log-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+  .log-time { font-size: 10px; color: var(--text3); margin-left: auto; white-space: nowrap; }
+
+  /* Pages */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  @media(max-width:900px) {
+    #sidebar { transform: translateX(-100%); }
+    #main { margin-left: 0; }
+    .stat-grid { grid-template-columns: repeat(2,1fr); }
+    .two-col, .three-col { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="grid-bg" style="opacity:0.3"></div>
+
+<!-- SIDEBAR -->
+<div id="sidebar">
+  <div class="sidebar-logo">
+    <div class="bimar-logo">
+      <div class="bimar-logo-icon">⬡</div>
+      <div class="bimar-logo-text">BIM<span>AR</span> <span style="font-size:10px;color:var(--text2);font-weight:400">Admin</span></div>
+    </div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-item active" onclick="showPage('dashboard')">
+      <span class="nav-icon">⊞</span> Genel Bakış
+    </div>
+    <div class="nav-item" onclick="showPage('buildings')">
+      <span class="nav-icon">🏢</span> Binalar
+    </div>
+    <div class="nav-item" onclick="showPage('qr')">
+      <span class="nav-icon">◻</span> QR Kodlar
+    </div>
+    <div class="nav-section-label">Yönetim</div>
+    <div class="nav-item" onclick="showPage('users')">
+      <span class="nav-icon">👤</span> Kullanıcılar
+    </div>
+    <div class="nav-item" onclick="showPage('modules')">
+      <span class="nav-icon">⊟</span> Modüller
+    </div>
+    <div class="nav-item" onclick="showPage('logs')">
+      <span class="nav-icon">📋</span> Aktivite Logları
+    </div>
+    <div class="nav-section-label">Sistem</div>
+    <div class="nav-item" onclick="showPage('settings')">
+      <span class="nav-icon">⚙</span> Ayarlar
+    </div>
+    <div class="nav-item" onclick="window.location.href='viewer.html'">
+      <span class="nav-icon">⬡</span> 3D Görüntüleyici
+    </div>
+    <div class="nav-item" onclick="window.location.href='landing.html'">
+      <span class="nav-icon">←</span> Çıkış
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    BIM-AR v1.0.0<br>
+    <span style="color:var(--accent)">●</span> Sistem çevrimiçi
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div id="main">
+
+  <!-- ── DASHBOARD ── -->
+  <div class="page active" id="page-dashboard">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Genel Bakış</div>
+        <div class="page-sub">Son güncelleme: az önce</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-sm">Rapor İndir</button>
+        <button class="btn btn-primary btn-sm" onclick="showPage('buildings')">+ Bina Ekle</button>
+      </div>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-num t-accent">12</div>
+        <div class="stat-lbl">Aktif Bina</div>
+        <div class="stat-delta delta-up">↑ 3 bu ay</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" style="color:var(--blue)">1,247</div>
+        <div class="stat-lbl">QR Tarama / Ay</div>
+        <div class="stat-delta delta-up">↑ %18 artış</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" style="color:var(--yellow)">3</div>
+        <div class="stat-lbl">Aktif Uyarı</div>
+        <div class="stat-delta delta-down">↑ 1 yeni</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">48</div>
+        <div class="stat-lbl">Kayıtlı Kullanıcı</div>
+        <div class="stat-delta delta-up">↑ 6 yeni</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <!-- Recent Buildings -->
+      <div class="panel">
+        <div class="panel-header"><span class="panel-title">// Son Binalar</span></div>
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:8px">
+          ${[
+            {name:'Apartman A Blok',addr:'Kadıköy, İst.',floors:4,status:'live'},
+            {name:'Ofis Binası Levent',addr:'Beşiktaş, İst.',floors:12,status:'live'},
+            {name:'Villa Kompleksi',addr:'Çekmeköy, İst.',floors:2,status:'warn'},
+          ].map(b=>`
+            <div class="building-card" onclick="showPage('buildings')">
+              <div class="bc-header">
+                <div class="bc-thumb">🏢</div>
+                <div style="flex:1">
+                  <div class="bc-name">${b.name}</div>
+                  <div class="bc-meta">${b.addr}</div>
+                </div>
+                <div class="status-dot ${b.status}"></div>
+              </div>
+              <div class="bc-stats">
+                <div><span>${b.floors}</span> kat</div>
+                <div><span>${b.floors*3}</span> daire</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- Activity -->
+      <div class="panel">
+        <div class="panel-header"><span class="panel-title">// Son Aktiviteler</span></div>
+        <div class="panel-body">
+          ${[
+            {icon:'◻',msg:'QR tarama: Apartman A Blok K2',time:'2 dk'},
+            {icon:'⚡',msg:'Uyarı: Grup Hattı B yük %87',time:'12 dk'},
+            {icon:'👤',msg:'Yeni kullanıcı: mert@firma.com',time:'1 sa'},
+            {icon:'🔄',msg:'Model güncellendi: Ofis Binası',time:'3 sa'},
+            {icon:'◻',msg:'QR tarama: Villa Kompleksi',time:'5 sa'},
+            {icon:'⚙',msg:'Sistem yedeklemesi tamamlandı',time:'12 sa'},
+          ].map(l=>`
+            <div class="log-item">
+              <span class="log-icon">${l.icon}</span>
+              <span style="flex:1;color:var(--text)">${l.msg}</span>
+              <span class="log-time">${l.time}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── BUILDINGS ── -->
+  <div class="page" id="page-buildings">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Binalar</div>
+        <div class="page-sub">12 bina kayıtlı</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="showAddBuilding()">+ Yeni Bina</button>
+    </div>
+    <div class="three-col" id="building-grid">
+      ${[
+        {name:'Apartman A Blok',addr:'Kadıköy, İstanbul',floors:4,units:12,year:2019,status:'live'},
+        {name:'Ofis Binası Levent',addr:'Beşiktaş, İstanbul',floors:12,units:48,year:2021,status:'live'},
+        {name:'Villa Kompleksi',addr:'Çekmeköy, İstanbul',floors:2,units:6,year:2018,status:'warn'},
+        {name:'Rezidans B Blok',addr:'Sarıyer, İstanbul',floors:18,units:72,year:2022,status:'live'},
+        {name:'Ticari Merkez',addr:'Ümraniye, İstanbul',floors:6,units:32,year:2020,status:'offline'},
+      ].map((b,i)=>`
+        <div class="building-card" onclick="openBuilding(${i})">
+          <div class="bc-header">
+            <div class="bc-thumb">🏢</div>
+            <div style="flex:1">
+              <div class="bc-name">${b.name}</div>
+              <div class="bc-meta">${b.addr}</div>
+            </div>
+            <div class="status-dot ${b.status}"></div>
+          </div>
+          <div class="bc-stats">
+            <div><span>${b.floors}</span> kat</div>
+            <div><span>${b.units}</span> daire</div>
+            <div><span>${b.year}</span></div>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:4px">
+            <button class="btn btn-sm" style="flex:1" onclick="event.stopPropagation();window.location.href='viewer.html'">3D Aç</button>
+            <button class="btn btn-sm" onclick="event.stopPropagation();showPage('qr')">QR Üret</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  </div>
+
+  <!-- ── QR CODES ── -->
+  <div class="page" id="page-qr">
+    <div class="page-header">
+      <div>
+        <div class="page-title">QR Kod Yönetimi</div>
+        <div class="page-sub">Bina erişim kodları</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="generateQR()">+ Yeni QR Üret</button>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-header"><span class="panel-title">// QR Yapılandırma</span></div>
+        <div class="panel-body qr-config">
+          <div>
+            <label class="input-label">Bina Seç</label>
+            <select class="input" id="qr-building" onchange="updateQR()">
+              <option>Apartman A Blok</option>
+              <option>Ofis Binası Levent</option>
+              <option>Villa Kompleksi</option>
+            </select>
+          </div>
+          <div>
+            <label class="input-label">Erişim Seviyesi</label>
+            <select class="input" id="qr-access" onchange="updateQR()">
+              <option value="user">Son Kullanıcı (Sadece görüntüle)</option>
+              <option value="eng">Mühendis (Tüm katmanlar)</option>
+              <option value="admin">Admin (Tam erişim)</option>
+            </select>
+          </div>
+          <div>
+            <label class="input-label">Geçerlilik Süresi</label>
+            <select class="input" id="qr-expiry" onchange="updateQR()">
+              <option>30 gün</option>
+              <option>90 gün</option>
+              <option>1 yıl</option>
+              <option>Süresiz</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <span class="input-label" style="margin:0">JWT Şifreleme</span>
+            <button class="toggle on" id="jwt-toggle" onclick="this.classList.toggle('on')"></button>
+          </div>
+          <button class="btn btn-primary" style="width:100%" onclick="generateQR()">QR Kodu Oluştur</button>
+        </div>
+      </div>
+
+      <div class="panel" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px">
+        <div id="qr-preview"></div>
+        <div id="qr-url" style="margin-top:14px;font-size:10px;color:var(--text2);text-align:center;word-break:break-all;max-width:260px"></div>
+        <div id="qr-token" style="margin-top:8px;font-size:11px;color:var(--accent);letter-spacing:0.1em;font-weight:600"></div>
+        <div style="display:flex;gap:8px;margin-top:16px">
+          <button class="btn btn-sm" onclick="downloadQR()">⬇ İndir</button>
+          <button class="btn btn-sm" onclick="copyToken()">⧉ Kopyala</button>
+          <button class="btn btn-sm" onclick="printQR()">⎙ Yazdır</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- QR log table -->
+    <div class="panel">
+      <div class="panel-header"><span class="panel-title">// Oluşturulan QR Kodlar</span></div>
+      <div class="panel-body" style="padding:0;overflow-x:auto">
+        <table class="data-table">
+          <thead>
+            <tr><th>Bina</th><th>Erişim</th><th>Tarama</th><th>Oluşturulma</th><th>Son Tarih</th><th>Durum</th><th></th></tr>
+          </thead>
+          <tbody>
+            ${[
+              {b:'Apartman A Blok',role:'user',scans:142,created:'01 Mar 2024',exp:'31 Mar 2024',status:'live'},
+              {b:'Ofis Binası Levent',role:'eng',scans:87,created:'15 Şub 2024',exp:'15 May 2024',status:'live'},
+              {b:'Villa Kompleksi',role:'user',scans:23,created:'10 Oca 2024',exp:'10 Nis 2024',status:'warn'},
+            ].map(r=>`
+              <tr>
+                <td>${r.b}</td>
+                <td><span class="badge ${r.role==='admin'?'badge-orange':r.role==='eng'?'badge-blue':'badge-gray'}">${r.role}</span></td>
+                <td>${r.scans}</td>
+                <td>${r.created}</td>
+                <td>${r.exp}</td>
+                <td><div class="status-dot ${r.status}" style="margin:0 auto"></div></td>
+                <td><button class="btn btn-sm btn-ghost">Yenile</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── USERS ── -->
+  <div class="page" id="page-users">
+    <div class="page-header">
+      <div class="page-title">Kullanıcılar</div>
+      <button class="btn btn-primary btn-sm">+ Davet Et</button>
+    </div>
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">// Kullanıcı Listesi</span>
+        <div style="display:flex;gap:6px">
+          <input class="input" placeholder="Ara..." style="width:160px;padding:5px 10px">
+        </div>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead>
+            <tr><th>Ad Soyad</th><th>E-posta</th><th>Rol</th><th>Bina Erişimi</th><th>Son Giriş</th><th>Durum</th><th></th></tr>
+          </thead>
+          <tbody>
+            ${[
+              {name:'Mert Yılmaz',   email:'mert@firma.com',    role:'admin', buildings:12,last:'5 dk önce',  status:'live'},
+              {name:'Ayşe Kaya',    email:'ayse@firma.com',    role:'eng',   buildings:5, last:'2 sa önce',  status:'live'},
+              {name:'Emre Demir',   email:'emre@firma.com',    role:'eng',   buildings:3, last:'1 gün önce', status:'warn'},
+              {name:'Selin Çelik',  email:'selin@firma.com',   role:'user',  buildings:1, last:'3 gün önce', status:'offline'},
+              {name:'Burak Arslan', email:'burak@firma.com',   role:'user',  buildings:2, last:'1 ha önce',  status:'offline'},
+            ].map(u=>`
+              <tr>
+                <td style="display:flex;align-items:center;gap:8px">
+                  <div style="width:28px;height:28px;border-radius:50%;background:var(--accent-bg);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0;color:var(--accent)">
+                    ${u.name.split(' ').map(x=>x[0]).join('')}
+                  </div>
+                  ${u.name}
+                </td>
+                <td style="color:var(--text2)">${u.email}</td>
+                <td><span class="role-${u.role}">${u.role.toUpperCase()}</span></td>
+                <td>${u.buildings} bina</td>
+                <td style="color:var(--text2)">${u.last}</td>
+                <td><div class="status-dot ${u.status}"></div></td>
+                <td>
+                  <div style="display:flex;gap:4px">
+                    <button class="btn btn-sm btn-ghost">Düzenle</button>
+                    <button class="btn btn-sm btn-danger">Kaldır</button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MODULES ── -->
+  <div class="page" id="page-modules">
+    <div class="page-header">
+      <div class="page-title">Modül Yönetimi</div>
+      <button class="btn btn-sm">Mağazaya Git →</button>
+    </div>
+    <div id="admin-module-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px"></div>
+  </div>
+
+  <!-- ── LOGS ── -->
+  <div class="page" id="page-logs">
+    <div class="page-header"><div class="page-title">Aktivite Logları</div></div>
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">// Sistem Logları</span>
+        <button class="btn btn-sm">Dışa Aktar</button>
+      </div>
+      <div class="panel-body" id="log-list"></div>
+    </div>
+  </div>
+
+  <!-- ── SETTINGS ── -->
+  <div class="page" id="page-settings">
+    <div class="page-header"><div class="page-title">Ayarlar</div></div>
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-header"><span class="panel-title">// Genel</span></div>
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:12px">
+          <div><label class="input-label">Platform adı</label><input class="input" value="BIM-AR Platform"></div>
+          <div><label class="input-label">Varsayılan dil</label>
+            <select class="input"><option>Türkçe</option><option>English</option></select></div>
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <span class="input-label" style="margin:0">IoT Entegrasyonu</span>
+            <button class="toggle on"></button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <span class="input-label" style="margin:0">AI Analizi</span>
+            <button class="toggle on"></button>
+          </div>
+          <button class="btn btn-primary btn-sm">Kaydet</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-header"><span class="panel-title">// API & Güvenlik</span></div>
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:12px">
+          <div><label class="input-label">API Anahtarı</label>
+            <input class="input" type="password" value="bmar_live_sk_xxxxxxxxxxxx"></div>
+          <div><label class="input-label">JWT Gizli Anahtar</label>
+            <input class="input" type="password" value="super_secret_jwt_key"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <span class="input-label" style="margin:0">2FA Zorunlu</span>
+            <button class="toggle"></button>
+          </div>
+          <button class="btn btn-danger btn-sm">Tüm Oturumları Sonlandır</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// ── PAGE ROUTING ──
+function showPage(p) {
+  document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.getElementById('page-'+p)?.classList.add('active');
+  event?.currentTarget?.classList.add('active');
+  if (p==='qr') generateQR();
+  if (p==='modules') renderAdminModules();
+  if (p==='logs') renderLogs();
+}
+
+// ── QR GENERATION ──
+let qrInstance = null;
+function generateQR() {
+  const bname = document.getElementById('qr-building')?.value || 'Apartman A Blok';
+  const access = document.getElementById('qr-access')?.value || 'user';
+  const expiry = document.getElementById('qr-expiry')?.value || '30 gün';
+  const token = 'BMAR-' + Math.random().toString(36).slice(2,6).toUpperCase() + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
+  const url = `https://bimar.app/view/${bname.replace(/\s+/g,'-').toLowerCase()}?access=${access}&token=${token}`;
+
+  const qrEl = document.getElementById('qr-preview');
+  qrEl.innerHTML = '';
+  try {
+    qrInstance = new QRCode(qrEl, {
+      text: url, width: 180, height: 180,
+      colorDark:'#080c10', colorLight:'#ffffff',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } catch(e) {
+    qrEl.innerHTML = `<div style="width:180px;height:180px;background:#eee;display:flex;align-items:center;justify-content:center;font-size:11px;color:#333;text-align:center;border-radius:8px">QR üretiliyor...</div>`;
+  }
+  document.getElementById('qr-url').textContent = url;
+  document.getElementById('qr-token').textContent = token;
+}
+
+function updateQR() { generateQR(); }
+
+function copyToken() {
+  const t = document.getElementById('qr-token').textContent;
+  navigator.clipboard?.writeText(t);
+}
+function downloadQR() { alert('QR PNG olarak indirildi'); }
+function printQR() { window.print(); }
+
+// ── ADMIN MODULES ──
+const MODS = [
+  {name:'IoT Canlı İzleme',icon:'📡',desc:'Sensör verilerini gerçek zamanlı izle',active:true,version:'1.2.0'},
+  {name:'AR Modu',icon:'👁',desc:'WebXR tabanlı artırılmış gerçeklik',active:false,version:'0.9.1'},
+  {name:'AI Arıza Analizi',icon:'🤖',desc:'Yapay zeka ile tesisat hatası tahmini',active:false,version:'1.0.0'},
+  {name:'Akıllı Navigasyon',icon:'🧭',desc:'Bina içi yol tarifi',active:true,version:'1.1.0'},
+  {name:'Ölçüm Aracı',icon:'📐',desc:'İki nokta arası mesafe',active:false,version:'1.0.2'},
+  {name:'Versiyon Karşılaştır',icon:'⊟',desc:'Model farklarını görselleştir',active:false,version:'1.0.0'},
+];
+function renderAdminModules() {
+  document.getElementById('admin-module-grid').innerHTML = MODS.map((m,i)=>`
+    <div class="module-card ${m.active?'active':''}">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        <div class="module-icon">${m.icon}</div>
+        <div style="flex:1">
+          <div style="font-size:12px;font-weight:600;color:var(--text)">${m.name}</div>
+          <div style="font-size:9px;color:var(--text3)">v${m.version}</div>
+        </div>
+        <button class="toggle ${m.active?'on':''}" onclick="MODS[${i}].active=!MODS[${i}].active;this.classList.toggle('on');"></button>
+      </div>
+      <div style="font-size:11px;color:var(--text2)">${m.desc}</div>
+    </div>
+  `).join('');
+}
+
+// ── LOGS ──
+const LOG_ITEMS = [
+  {icon:'◻',type:'QR',msg:'QR tarandı: Apartman A Blok — Kullanıcı: mert@firma.com',time:'2 dk önce'},
+  {icon:'⚡',type:'UYARI',msg:'Elektrik: Grup Hattı B akım %87 kapasiteye ulaştı',time:'12 dk önce'},
+  {icon:'💧',type:'SU',msg:'Ana Su Borusu basınç düşüşü: 3.8 bar → 3.2 bar',time:'1 sa önce'},
+  {icon:'👤',type:'AUTH',msg:'Yeni kullanıcı girişi: ayse@firma.com — iOS Safari',time:'2 sa önce'},
+  {icon:'🔄',type:'MODEL',msg:'Model güncellendi: Ofis Binası Levent v1.2 → v1.3',time:'3 sa önce'},
+  {icon:'◻',type:'QR',msg:'QR tarandı: Villa Kompleksi — Anonim kullanıcı',time:'5 sa önce'},
+  {icon:'⚙',type:'SİSTEM',msg:'Otomatik yedekleme tamamlandı — 2.4 GB',time:'12 sa önce'},
+  {icon:'🤖',type:'AI',msg:'Anomali tespiti: Havalandırma ünitesi CO₂ yüksek',time:'1 gün önce'},
+];
+function renderLogs() {
+  document.getElementById('log-list').innerHTML = LOG_ITEMS.map(l=>`
+    <div class="log-item">
+      <span class="log-icon">${l.icon}</span>
+      <span class="badge badge-gray" style="font-size:9px;white-space:nowrap">${l.type}</span>
+      <span style="color:var(--text);flex:1">${l.msg}</span>
+      <span class="log-time">${l.time}</span>
+    </div>
+  `).join('');
+}
+
+// Init
+generateQR();
+</script>
+</body>
+</html>

@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>BIM-AR — Bina Girişi</title>
+<link rel="stylesheet" href="../css/design-system.css">
+<style>
+  body { overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
+
+  /* ── QR CAMERA AREA ── */
+  #qr-viewport {
+    position: relative;
+    width: min(340px, 90vw); height: min(340px, 90vw);
+    margin: 0 auto 24px;
+  }
+
+  #video-feed {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    border-radius: 16px;
+    background: #0a1218;
+    display: block;
+  }
+
+  /* Animated scanning frame */
+  #scan-frame {
+    position: absolute; inset: 0;
+    border-radius: 16px; pointer-events: none;
+  }
+  .sf-corner {
+    position: absolute; width: 24px; height: 24px;
+    border-color: var(--accent); border-style: solid;
+  }
+  .sf-corner.tl { top: 8px; left: 8px; border-width: 2px 0 0 2px; border-radius: 4px 0 0 0; }
+  .sf-corner.tr { top: 8px; right: 8px; border-width: 2px 2px 0 0; border-radius: 0 4px 0 0; }
+  .sf-corner.bl { bottom: 8px; left: 8px; border-width: 0 0 2px 2px; border-radius: 0 0 0 4px; }
+  .sf-corner.br { bottom: 8px; right: 8px; border-width: 0 2px 2px 0; border-radius: 0 0 4px 0; }
+
+  #scan-beam {
+    position: absolute; left: 12px; right: 12px; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    border-radius: 1px;
+    top: 12px;
+    animation: beamMove 2.5s ease-in-out infinite;
+    box-shadow: 0 0 12px var(--accent);
+  }
+  @keyframes beamMove {
+    0%,100% { top: 12px; opacity: 0.9; }
+    50% { top: calc(100% - 14px); opacity: 0.6; }
+  }
+
+  /* QR demo overlay (shown instead of real camera in demo mode) */
+  #demo-overlay {
+    position: absolute; inset: 0;
+    border-radius: 16px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px;
+    background: linear-gradient(135deg, #0a1520 0%, #0d1e2a 100%);
+  }
+  #demo-qr-wrap {
+    background: white; border-radius: 10px; padding: 12px;
+    animation: glow 3s ease-in-out infinite;
+  }
+  #demo-qr { display: block; }
+  .demo-hint { font-size: 11px; color: var(--text2); text-align: center; max-width: 200px; }
+
+  /* ── MAIN CARD ── */
+  #entry-card {
+    width: min(400px, 95vw);
+    padding: 28px 24px;
+    text-align: center;
+    animation: slideUp 0.5s ease both;
+    position: relative; z-index: 1;
+  }
+
+  .entry-icon {
+    width: 56px; height: 56px;
+    border: 1.5px solid var(--border2);
+    border-radius: 14px;
+    background: var(--accent-bg);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; margin: 0 auto 16px;
+    animation: glow 3s ease-in-out infinite;
+  }
+
+  .entry-title {
+    font-family: var(--font-display);
+    font-size: 26px; font-weight: 800; letter-spacing: -0.5px;
+    margin-bottom: 6px;
+  }
+  .entry-title span { color: var(--accent); }
+
+  .entry-desc {
+    font-size: 12px; color: var(--text2); line-height: 1.7;
+    margin-bottom: 24px;
+  }
+
+  /* ── BUILDING INFO (shown after scan) ── */
+  #building-info {
+    display: none;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 12px;
+    padding: 16px;
+    text-align: left;
+    margin-bottom: 16px;
+  }
+  .bi-header {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 12px;
+  }
+  .bi-thumb {
+    width: 44px; height: 44px;
+    border-radius: 8px;
+    background: var(--accent-bg);
+    border: 1px solid var(--border2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; flex-shrink: 0;
+  }
+  .bi-name {
+    font-family: var(--font-display);
+    font-size: 15px; font-weight: 700;
+  }
+  .bi-addr { font-size: 11px; color: var(--text2); }
+  .bi-stats {
+    display: grid; grid-template-columns: repeat(3,1fr); gap: 8px;
+  }
+  .bi-stat {
+    background: var(--surface);
+    border-radius: 8px; padding: 8px;
+    text-align: center;
+    border: 1px solid var(--border);
+  }
+  .bi-stat-val {
+    font-family: var(--font-display);
+    font-size: 16px; font-weight: 700; color: var(--accent);
+  }
+  .bi-stat-lbl { font-size: 10px; color: var(--text2); margin-top: 2px; }
+
+  /* ── ACCESS MODES ── */
+  #access-modes {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px;
+  }
+  .access-btn {
+    padding: 14px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface2);
+    color: var(--text2);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: pointer; transition: all 0.2s;
+    font-size: 11px;
+  }
+  .access-btn .ab-icon { font-size: 20px; }
+  .access-btn:hover { border-color: var(--border2); color: var(--text); }
+  .access-btn.primary {
+    border-color: var(--accent); background: var(--accent-bg); color: var(--accent);
+    grid-column: span 2;
+    flex-direction: row; justify-content: center;
+    gap: 10px; font-size: 13px; font-weight: 500;
+    padding: 16px;
+  }
+
+  /* ── MANUAL TOKEN ── */
+  #manual-section {
+    margin-top: 10px;
+  }
+  .manual-toggle {
+    font-size: 11px; color: var(--text3); cursor: pointer; transition: color 0.2s;
+    background: none; border: none; width: 100%;
+  }
+  .manual-toggle:hover { color: var(--text2); }
+  #manual-form { display: none; margin-top: 12px; }
+  #manual-form.open { display: flex; flex-direction: column; gap: 8px; }
+
+  /* ── STATUS ── */
+  #status-bar {
+    position: fixed; bottom: 24px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(13,17,23,0.95);
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    padding: 8px 16px;
+    font-size: 11px; color: var(--text2);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+    white-space: nowrap;
+    animation: fadeIn 0.3s ease 1s both;
+  }
+
+  /* ── LOADING STATE ── */
+  #loading-overlay {
+    position: fixed; inset: 0; z-index: 900;
+    background: var(--bg);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 20px;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s;
+  }
+  #loading-overlay.show { opacity: 1; pointer-events: all; }
+  .loader-ring {
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    animation: spin 0.9s linear infinite;
+  }
+  .loader-text { font-size: 12px; color: var(--text2); }
+  .loader-progress {
+    width: 180px;
+  }
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="scanline" id="scanline"></div>
+
+<!-- Loading Overlay -->
+<div id="loading-overlay">
+  <div class="loader-ring"></div>
+  <div class="loader-text" id="loader-text">Model yükleniyor...</div>
+  <div class="loader-progress">
+    <div class="progress-bar">
+      <div class="progress-fill" id="loader-bar" style="width:0%"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Main Card -->
+<div id="entry-card" class="panel">
+  <div class="corner-bracket tl"></div>
+  <div class="corner-bracket tr"></div>
+  <div class="corner-bracket bl"></div>
+  <div class="corner-bracket br"></div>
+
+  <div class="entry-icon">⬡</div>
+  <div class="entry-title">BIM<span>AR</span></div>
+  <div class="entry-desc">
+    QR kodu okutarak binanın 3D altyapı haritasına erişin.<br>
+    Hiçbir uygulama indirmeye gerek yok.
+  </div>
+
+  <!-- QR Viewport -->
+  <div id="qr-viewport">
+    <video id="video-feed" autoplay muted playsinline></video>
+    <div id="scan-frame">
+      <div class="sf-corner tl"></div>
+      <div class="sf-corner tr"></div>
+      <div class="sf-corner bl"></div>
+      <div class="sf-corner br"></div>
+      <div id="scan-beam"></div>
+    </div>
+    <!-- Demo overlay (shown when no camera) -->
+    <div id="demo-overlay">
+      <div id="demo-qr-wrap">
+        <canvas id="demo-qr" width="160" height="160"></canvas>
+      </div>
+      <div class="demo-hint">Bu QR kodu kameranıza gösterin veya aşağıdan demo girişi yapın</div>
+    </div>
+  </div>
+
+  <!-- Building info (after scan) -->
+  <div id="building-info">
+    <div class="bi-header">
+      <div class="bi-thumb">🏢</div>
+      <div>
+        <div class="bi-name" id="bi-name">Apartman A Blok</div>
+        <div class="bi-addr" id="bi-addr">Kadıköy, İstanbul</div>
+      </div>
+      <div style="margin-left:auto"><div class="status-dot live"></div></div>
+    </div>
+    <div class="bi-stats">
+      <div class="bi-stat">
+        <div class="bi-stat-val">4</div>
+        <div class="bi-stat-lbl">Kat</div>
+      </div>
+      <div class="bi-stat">
+        <div class="bi-stat-val">12</div>
+        <div class="bi-stat-lbl">Daire</div>
+      </div>
+      <div class="bi-stat">
+        <div class="bi-stat-val">2019</div>
+        <div class="bi-stat-lbl">Yapım</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Access modes -->
+  <div id="access-modes">
+    <button class="access-btn primary" id="enter-3d-btn" onclick="enterViewer()" style="display:none">
+      <span style="font-size:18px">⬡</span>
+      3D Haritayı Aç
+    </button>
+    <button class="access-btn" onclick="startCamera()">
+      <span class="ab-icon">📷</span>
+      <span>Kamera ile Oku</span>
+    </button>
+    <button class="access-btn" onclick="demoEntry()">
+      <span class="ab-icon">▶</span>
+      <span>Demo Giriş</span>
+    </button>
+  </div>
+
+  <!-- Manual token -->
+  <div id="manual-section">
+    <button class="manual-toggle" onclick="toggleManual()">
+      — ya da erişim kodu ile gir —
+    </button>
+    <div id="manual-form">
+      <label class="input-label">Erişim Kodu</label>
+      <input class="input" type="text" id="token-input" placeholder="BMAR-XXXX-XXXX" maxlength="14" oninput="formatToken(this)">
+      <button class="btn btn-primary" style="width:100%" onclick="enterWithToken()">Giriş Yap</button>
+    </div>
+  </div>
+</div>
+
+<!-- Status bar -->
+<div id="status-bar">
+  <div class="status-dot live"></div>
+  <span id="status-text">Sistem hazır — QR okumayı bekliyor</span>
+</div>
+
+<!-- QR Library -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// ─────────────────────────────────────
+// DEMO QR (canvas-based, no lib)
+// ─────────────────────────────────────
+function drawDemoQR() {
+  const canvas = document.getElementById('demo-qr');
+  const ctx = canvas.getContext('2d');
+  const s = 160;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, s, s);
+
+  // Simple QR-like pattern
+  ctx.fillStyle = '#080c10';
+  const cells = 25;
+  const cell = s / cells;
+
+  // Finder patterns
+  function finder(ox, oy) {
+    ctx.fillRect(ox*cell, oy*cell, 7*cell, 7*cell);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect((ox+1)*cell, (oy+1)*cell, 5*cell, 5*cell);
+    ctx.fillStyle = '#080c10';
+    ctx.fillRect((ox+2)*cell, (oy+2)*cell, 3*cell, 3*cell);
+  }
+  finder(0,0); finder(18,0); finder(0,18);
+
+  // Data pattern (pseudo-random)
+  const seed = 42;
+  for (let r = 0; r < cells; r++) {
+    for (let c = 0; c < cells; c++) {
+      if ((r < 8 && c < 8) || (r < 8 && c > 16) || (r > 16 && c < 8)) continue;
+      const v = ((r * 17 + c * 13 + seed) % 5);
+      if (v < 2) {
+        ctx.fillStyle = '#080c10';
+        ctx.fillRect(c*cell, r*cell, cell-0.5, cell-0.5);
+      }
+    }
+  }
+}
+drawDemoQR();
+
+// ─────────────────────────────────────
+// CAMERA / QR SCAN
+// ─────────────────────────────────────
+let cameraActive = false;
+
+async function startCamera() {
+  try {
+    setStatus('Kamera başlatılıyor...');
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 640 } }
+    });
+    const video = document.getElementById('video-feed');
+    video.srcObject = stream;
+    document.getElementById('demo-overlay').style.display = 'none';
+    cameraActive = true;
+    setStatus('Kamera aktif — QR kodu çerçeve içine alın');
+    simulateScan();
+  } catch(e) {
+    setStatus('Kamera erişimi reddedildi — Demo modu aktif');
+    demoEntry();
+  }
+}
+
+function simulateScan() {
+  // In production: use jsQR library to decode frames from video
+  setTimeout(() => {
+    if (cameraActive) onQRScanned({ building_id: 'apt-istanbul-34', token: 'DEMO' });
+  }, 3500);
+}
+
+function onQRScanned(data) {
+  cameraActive = false;
+  document.getElementById('scanline').classList.add('run');
+  setStatus('✓ QR kod okundu — Bina bilgileri doğrulanıyor...');
+
+  setTimeout(() => {
+    showBuildingInfo({
+      name: 'Apartman A Blok',
+      addr: 'Kadıköy, İstanbul • 34710',
+      floors: 4, units: 12, year: 2019
+    });
+  }, 1200);
+}
+
+function demoEntry() {
+  document.getElementById('scanline').classList.remove('run');
+  void document.getElementById('scanline').offsetWidth;
+  document.getElementById('scanline').classList.add('run');
+  setStatus('Demo giriş başlatılıyor...');
+  onQRScanned({ building_id: 'apt-istanbul-34', token: 'DEMO' });
+}
+
+// ─────────────────────────────────────
+// BUILDING INFO
+// ─────────────────────────────────────
+function showBuildingInfo(info) {
+  document.getElementById('bi-name').textContent = info.name;
+  document.getElementById('bi-addr').textContent = info.addr;
+  document.getElementById('building-info').style.display = 'block';
+  document.getElementById('building-info').classList.add('anim-slideUp');
+  document.getElementById('enter-3d-btn').style.display = 'flex';
+  document.getElementById('enter-3d-btn').classList.add('anim-popIn');
+  setStatus('✓ Bina doğrulandı — 3D haritayı açabilirsiniz');
+}
+
+// ─────────────────────────────────────
+// ENTER VIEWER
+// ─────────────────────────────────────
+function enterViewer(role) {
+  const overlay = document.getElementById('loading-overlay');
+  overlay.classList.add('show');
+  const bar = document.getElementById('loader-bar');
+  const text = document.getElementById('loader-text');
+
+  const steps = [
+    [10,  'Token doğrulanıyor...'],
+    [30,  'Model meta verisi alınıyor...'],
+    [55,  '3D geometri yükleniyor...'],
+    [75,  'Tesisat katmanları hazırlanıyor...'],
+    [90,  'WebGL sahnesi oluşturuluyor...'],
+    [100, 'Hazır! Yönlendiriliyor...'],
+  ];
+
+  let i = 0;
+  const run = () => {
+    if (i >= steps.length) {
+      setTimeout(() => { window.location.href = 'viewer.html?bid=apt-istanbul-34&token=DEMO'; }, 400);
+      return;
+    }
+    const [pct, msg] = steps[i++];
+    bar.style.width = pct + '%';
+    text.textContent = msg;
+    setTimeout(run, 420 + Math.random() * 180);
+  };
+  run();
+}
+
+// ─────────────────────────────────────
+// MANUAL TOKEN
+// ─────────────────────────────────────
+function toggleManual() {
+  const f = document.getElementById('manual-form');
+  f.classList.toggle('open');
+}
+
+function formatToken(el) {
+  let v = el.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+  if (v.length > 4) v = v.slice(0,4) + '-' + v.slice(4);
+  if (v.length > 9) v = v.slice(0,9) + '-' + v.slice(9);
+  el.value = v.slice(0,14);
+}
+
+function enterWithToken() {
+  const val = document.getElementById('token-input').value;
+  if (val.length < 14) { setStatus('⚠ Geçersiz kod formatı'); return; }
+  onQRScanned({ token: val });
+}
+
+// ─────────────────────────────────────
+// STATUS
+// ─────────────────────────────────────
+function setStatus(msg) {
+  document.getElementById('status-text').textContent = msg;
+}
+</script>
+</body>
+</html>
