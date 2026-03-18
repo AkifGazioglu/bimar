@@ -1,0 +1,2 @@
+# bimar
+mirayın cakması 
